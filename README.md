@@ -231,7 +231,7 @@ services:
 
 ###### AUTH_ALLOW_INSECURE
 
-* Set to `yes` to allow SMTP AUTH without TLS (credentials travel in plaintext - not recommended)
+* Set to `yes` to allow inbound SMTP AUTH without TLS (credentials travel in plaintext - not recommended)
 * Defaults to `no`: AUTH is only offered after STARTTLS
 
 ###### DISABLE_SENDER_VERIFICATION
@@ -246,7 +246,8 @@ If the environment variable is set, sender address verification will be disabled
 
 * The protocol to use when connecting to the smarthost
 * Set to `smtps` for implicit TLS (RFC 8314); use together with port 465 in `SMARTHOST`
-* Defaults to `smtp` (STARTTLS)
+* Defaults to `smtp`, which uses STARTTLS when available
+* With a smarthost password configured through the environment or a Docker secret, delivery is deferred if TLS cannot be established. Use a smarthost that supports STARTTLS or configure implicit TLS with `smtps`.
 * Example: `SMARTHOST_PROTOCOL=smtps` together with `SMARTHOST=smtp.example.com::465`
 
 ###### SMTP_USERNAME
