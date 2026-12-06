@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests inbound TLS + SMTP AUTH of the built image.
+# Tests inbound TLS + SMTP AUTH and outbound TLS requirements.
 # Usage: bin/test-auth.sh IMAGE
 #
 # Works on GitHub runners and in `act`: it never bind-mounts host paths and
@@ -12,9 +12,15 @@ IMAGE="${1:?usage: $0 IMAGE}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 TMP="$(mktemp -d)"
 NAME="exim-auth-test-$$"
+NETWORK="$NAME-outbound"
+PEER="$NAME-peer"
 PYIMAGE="${PYIMAGE:-docker.io/python:3-alpine}"
 
-cleanup() { docker rm -f "$NAME" >/dev/null 2>&1 || true; rm -rf "$TMP"; }
+cleanup() {
+  docker rm -f "$NAME" "$PEER" >/dev/null 2>&1 || true
+  docker network rm "$NETWORK" >/dev/null 2>&1 || true
+  rm -rf "$TMP"
+}
 trap cleanup EXIT
 
 echo "== config parses"
@@ -72,5 +78,50 @@ start "cert users"     "<; 203.0.113.0/24"; run_check notls
 start "key users"      "<; 203.0.113.0/24"; run_check notls
 start "users"          "<; 203.0.113.0/24" yes; run_check insecure
 start ""               "<; 203.0.113.0/24" yes; run_check notls
+
+echo "== outbound smarthost with AUTH but no STARTTLS"
+docker network create --internal "$NETWORK" >/dev/null
+docker create --name "$PEER" --network "$NETWORK" "$PYIMAGE" \
+  python3 -u /smtp_cleartext_peer.py >/dev/null
+docker cp "$HERE/smtp_cleartext_peer.py" "$PEER:/smtp_cleartext_peer.py"
+docker start "$PEER" >/dev/null
+for ((attempt = 0; attempt < 30; attempt++)); do
+  if docker logs "$PEER" | grep -qx ready; then break; fi
+  sleep 1
+done
+
+if ! printf 'Subject: Outbound TLS check\n\nTest message\n' |
+  docker run --rm -i --network "$NETWORK" \
+    -e HOSTNAME=relay.test -e SMARTHOST="$PEER::2525" \
+    -e SMTP_USERNAME=smtpuser -e SMTP_PASSWORD=S3cret \
+    "$IMAGE" exim -odf -i -v -f sender@example.org someone@example.com \
+    > "$TMP/outbound.log" 2>&1; then
+  cat "$TMP/outbound.log" >&2
+  exit 1
+fi
+
+docker logs "$PEER" > "$TMP/peer.log"
+if ! grep -q 'defer.*TLS session is required' "$TMP/outbound.log" ||
+  ! grep -qx EHLO "$TMP/peer.log" ||
+  grep -Eq '^(AUTH|MAIL)$' "$TMP/peer.log"; then
+  cat "$TMP/outbound.log" "$TMP/peer.log" >&2
+  exit 1
+fi
+echo "ok: delivery deferred before AUTH or MAIL"
+
+echo "== outbound smarthost without STARTTLS, SMARTHOST_ALLOW_INSECURE=yes"
+# The peer rejects AUTH, so delivery still defers; this only checks that AUTH is attempted.
+printf 'Subject: Outbound TLS opt-out check\n\nTest message\n' |
+  docker run --rm -i --network "$NETWORK" \
+    -e HOSTNAME=relay.test -e SMARTHOST="$PEER::2525" \
+    -e SMTP_USERNAME=smtpuser -e SMTP_PASSWORD=S3cret -e SMARTHOST_ALLOW_INSECURE=yes \
+    "$IMAGE" exim -odf -i -v -f sender@example.org someone@example.com \
+    > "$TMP/outbound-insecure.log" 2>&1 || true
+docker logs "$PEER" > "$TMP/peer.log"
+if ! grep -qx AUTH "$TMP/peer.log"; then
+  cat "$TMP/outbound-insecure.log" "$TMP/peer.log" >&2
+  exit 1
+fi
+echo "ok: AUTH attempted without TLS when explicitly allowed"
 
 echo "All auth/TLS checks passed"
