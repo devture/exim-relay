@@ -247,8 +247,14 @@ If the environment variable is set, sender address verification will be disabled
 * The protocol to use when connecting to the smarthost
 * Set to `smtps` for implicit TLS (RFC 8314); use together with port 465 in `SMARTHOST`
 * Defaults to `smtp`, which uses STARTTLS when available
-* With a smarthost password configured through the environment or a Docker secret, delivery is deferred if TLS cannot be established. Use a smarthost that supports STARTTLS or configure implicit TLS with `smtps`.
+* With a smarthost password configured through the environment or a Docker secret, delivery is deferred if TLS cannot be established. Use a smarthost that supports STARTTLS or configure implicit TLS with `smtps`, or see `SMARTHOST_ALLOW_INSECURE`.
 * Example: `SMARTHOST_PROTOCOL=smtps` together with `SMARTHOST=smtp.example.com::465`
+
+###### SMARTHOST_ALLOW_INSECURE
+
+* Set to `yes` to authenticate to the smarthost without TLS when it does not offer STARTTLS (credentials travel in plaintext - not recommended)
+* Only meant for a trusted relay without TLS, such as one on the same private network
+* Defaults to `no`: with a smarthost password configured, delivery requires TLS
 
 ###### SMTP_USERNAME
 

@@ -109,4 +109,19 @@ if ! grep -q 'defer.*TLS session is required' "$TMP/outbound.log" ||
 fi
 echo "ok: delivery deferred before AUTH or MAIL"
 
+echo "== outbound smarthost without STARTTLS, SMARTHOST_ALLOW_INSECURE=yes"
+# The peer rejects AUTH, so delivery still defers; this only checks that AUTH is attempted.
+printf 'Subject: Outbound TLS opt-out check\n\nTest message\n' |
+  docker run --rm -i --network "$NETWORK" \
+    -e HOSTNAME=relay.test -e SMARTHOST="$PEER::2525" \
+    -e SMTP_USERNAME=smtpuser -e SMTP_PASSWORD=S3cret -e SMARTHOST_ALLOW_INSECURE=yes \
+    "$IMAGE" exim -odf -i -v -f sender@example.org someone@example.com \
+    > "$TMP/outbound-insecure.log" 2>&1 || true
+docker logs "$PEER" > "$TMP/peer.log"
+if ! grep -qx AUTH "$TMP/peer.log"; then
+  cat "$TMP/outbound-insecure.log" "$TMP/peer.log" >&2
+  exit 1
+fi
+echo "ok: AUTH attempted without TLS when explicitly allowed"
+
 echo "All auth/TLS checks passed"
