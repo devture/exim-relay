@@ -252,7 +252,7 @@ If the environment variable is set, sender address verification will be disabled
 
 ###### SMARTHOST_ALLOW_INSECURE
 
-* Set to `yes` to authenticate to the smarthost without TLS when it does not offer STARTTLS (credentials travel in plaintext - not recommended)
+* Set to `yes` to authenticate to the smarthost without TLS when it does not offer STARTTLS or STARTTLS fails (credentials travel in plaintext - not recommended)
 * Only meant for a trusted relay without TLS, such as one on the same private network
 * Defaults to `no`: with a smarthost password configured, delivery requires TLS
 
