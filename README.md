@@ -238,6 +238,14 @@ services:
 
 If the environment variable is set, sender address verification will be disabled.
 
+###### DNS_IPV4_LOOKUP
+
+* A list (colon separated) of hostnames for which to only look up IPv4 (`A`) addresses, skipping IPv6 (`AAAA`) ones
+* Set to "\*" to skip IPv6 addresses for all hosts. Useful if the container has no (usable) IPv6 connectivity and you're seeing `Network unreachable` messages for IPv6 addresses
+* Entries match the hostname whose addresses are being looked up: the `SMARTHOST`, an `MX` host of the recipient's domain, or the recipient's domain itself if it has no `MX` records. For example, to skip IPv6 when delivering directly to Gmail, use `*.google.com` (where its `MX` hosts are), not `gmail.com`
+* Also affects address verification (see `DISABLE_SENDER_VERIFICATION`), which can fail if skipping IPv6 leaves no usable address
+* Defaults to "" which looks up both IPv6 and IPv4 addresses
+
 ###### SMARTHOST
 
 * A relay host to forward all non-local email through
